@@ -22,9 +22,11 @@ produced the code. Order within each group matters only where noted.
 
 ## B. Raspberry Pi bring-up
 
-5. **[before-hardware]** Flash Raspberry Pi OS **Bookworm 64-bit (Lite)** to
-   NVMe/SD, boot the Pi 5, create the service user, enable SSH, then
-   `sudo apt update && sudo apt full-upgrade`.
+5. **[before-hardware]** Flash Raspberry Pi OS **Trixie 64-bit (Lite)**
+   (current release; Hailo AI Kit is fully supported on it since the
+   late-2025 software updates — Bookworm also works if a device is already
+   on it) to NVMe/SD, boot the Pi 5, create the service user, enable SSH,
+   then `sudo apt update && sudo apt full-upgrade`.
 6. **[before-hardware]** Install the Hailo stack: `sudo apt install hailo-all`,
    enable PCIe Gen 3 (`sudo raspi-config` → Advanced → PCIe Speed, or
    `dtparam=pciex1_gen=3` in `/boot/firmware/config.txt`), reboot.
