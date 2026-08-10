@@ -27,11 +27,16 @@ produced the code. Order within each group matters only where noted.
    late-2025 software updates — Bookworm also works if a device is already
    on it) to NVMe/SD, boot the Pi 5, create the service user, enable SSH,
    then `sudo apt update && sudo apt full-upgrade`.
-6. **[before-hardware]** Install the Hailo stack: `sudo apt install hailo-all`,
-   enable PCIe Gen 3 (`sudo raspi-config` → Advanced → PCIe Speed, or
+6. **[before-hardware]** Install kernel headers first
+   (`sudo apt install linux-headers-rpi-2712` — the Hailo PCIe driver
+   builds via DKMS and silently skips the build without them), then the
+   Hailo stack: `sudo apt install hailo-all`; enable PCIe Gen 3
+   (`sudo raspi-config` → Advanced → PCIe Speed, or
    `dtparam=pciex1_gen=3` in `/boot/firmware/config.txt`), reboot.
    **Validate:** `hailortcli fw-control identify` reports a Hailo-8L device.
-   This validates the AI Kit end-to-end before any code lands on the device.
+   This validates the AI Kit end-to-end before any code lands on the
+   device. If `identify` prints nothing at all, see the Troubleshooting
+   section in the [README](../README.md).
 7. **[before-hardware]** Install Python ≥3.11 + `uv` on the Pi; clone the
    repo.
 

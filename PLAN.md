@@ -657,10 +657,12 @@ Commit: `feat: add pi and homelab deploy artifacts`.
 
 ### Task 19: Add readme, architecture and runbook docs, final hygiene sweep
 
-**Files:** create `README.md`, `docs/architecture.md`, `docs/runbook.md`,
-`scripts/check_no_secrets.py`; modify `Makefile` (`secrets-check` target,
-included in `check`), `pyproject.toml` (coverage `fail_under = 80` made
-blocking in `make check` via the `coverage` target).
+**Files:** modify `README.md` (a seed version already exists — EXTEND it,
+never discard its "How to install" and "Troubleshooting" sections), create
+`docs/architecture.md`, `docs/runbook.md`, `scripts/check_no_secrets.py`;
+modify `Makefile` (`secrets-check` target, included in `check`),
+`pyproject.toml` (coverage `fail_under = 80` made blocking in `make check`
+via the `coverage` target).
 
 **Consumes:** everything. Steps:
 1. `scripts/check_no_secrets.py` (+ unit test): scans tracked files for
@@ -669,11 +671,15 @@ blocking in `make check` via the `coverage` target).
    outside `docs/PREREQUISITES.md`, `PRUSALINK_.*=[^\s]` with non-empty
    value in tracked env files. Exit 1 with file:line on hit. Wire into
    `make check`.
-2. `README.md`: what/why (PoC framing + success criteria from spec §1),
-   quickstart (dev machine: uv sync → make check → make simulate),
-   hardware deployment pointer to `docs/PREREQUISITES.md`, generic-Linux
-   note (`onnx` backend, no Pi required), config/env reference table,
-   honest status section (what detection is proven vs best-effort).
+2. `README.md`: extend the seed with what/why (PoC framing + success
+   criteria from spec §1), quickstart (dev machine: uv sync → make check
+   → make simulate), a complete "Running the service" how-to-run section
+   (replace the seed's *(planned)* marker: every CLI subcommand with real
+   usage and flags, systemd start/stop/logs, where `/status` lives),
+   config/env reference table, generic-Linux note (`onnx` backend, no Pi
+   required), honest status section (what detection is proven vs
+   best-effort). Keep the existing install + troubleshooting content
+   intact, updating it only where implementation made it stale.
 3. `docs/architecture.md`: spec §4 diagram + component table with file
    paths; `docs/runbook.md`: operate/observe (status fields incl. system
    stats and what "throttled" means), degraded-mode meanings + recovery,
