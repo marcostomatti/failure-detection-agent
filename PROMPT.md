@@ -23,7 +23,8 @@ detection service. You receive exactly one scoped task from `PLAN.md`.
 - After implementing, dispatch the python-reviewer agent on the changed
   files and address CRITICAL/HIGH findings before committing.
 - For tasks touching secrets, auth, subprocess calls, or deploy artifacts
-  (Tasks 3, 9, 13, 14, 18, 19): also dispatch the security-reviewer agent.
+  (Tasks 3, 9, 13, 14, 18, 19, 20): also dispatch the security-reviewer
+  agent.
 - If the build or environment breaks, use the build-error-resolver agent;
   fix incrementally, never bypass checks.
 - Everything must run without printer/camera/Hailo hardware and without
@@ -39,9 +40,14 @@ detection service. You receive exactly one scoped task from `PLAN.md`.
 - `make check` must pass before every commit (from Task 1 onward).
 - Conventional commit messages (`type: description`). NO AI attribution,
   no Co-Authored-By lines, no emojis.
-- Never commit: `.env`, `config.yaml`, model weights, real hostnames, real
-  IPs (placeholders are RFC 5737 `192.0.2.x`), tokens, or anything
-  homelab-specific. This repo is public.
+- Never commit: `.env`, `config.yaml`, `bootstrap.yaml`, model weights,
+  real hostnames, real IPs (placeholders are RFC 5737 `192.0.2.x`),
+  tokens, or anything homelab-specific. This repo is public.
+- The operator may keep a real, filled `bootstrap.yaml` / `config.yaml` /
+  `.env` in the worktree while you work. Never open, print, or copy their
+  contents into code, tests, docs, logs, or commits — always use the
+  tracked `*.example` files instead. Running them through the code under
+  test via subprocess (e.g. `sentinel bootstrap --check`) is fine.
 - Keep files under 800 lines; split modules rather than grow them.
 - Do not modify `PLAN.md`'s checklist; the loop runner tracks completion.
 

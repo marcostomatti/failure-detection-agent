@@ -26,7 +26,7 @@ pytest-asyncio + testcontainers, ruff, mypy (strict on `src/`).
 
 - TDD for every task: failing test first, then minimal implementation.
 - `make check` (ruff + mypy + pytest) must pass before every commit.
-- Coverage target ≥80% on `src/` (enforced from Task 19; keep it in mind
+- Coverage target ≥80% on `src/` (enforced from Task 20; keep it in mind
   from Task 1).
 - Conventional commits (`feat:`/`fix:`/`docs:`/`chore:`); NO AI attribution.
 - Files <800 lines; prefer many small modules (spec §11 layout is binding).
@@ -59,7 +59,8 @@ pytest-asyncio + testcontainers, ruff, mypy (strict on `src/`).
 - [ ] Task 16: Add e2e failure simulation harness
 - [ ] Task 17: Add doctor diagnostics command
 - [ ] Task 18: Add pi and homelab deploy artifacts
-- [ ] Task 19: Add readme, architecture and runbook docs, final hygiene sweep
+- [ ] Task 19: Add single-file bootstrap generator
+- [ ] Task 20: Add readme, architecture and runbook docs, final hygiene sweep
 
 ---
 
@@ -89,8 +90,9 @@ Steps:
    (`asyncio_mode = "auto"`, markers: `integration`). `cli.py`: argparse
    with subparser scaffold and `--version`.
 3. `make check` green; ensure `.gitignore` covers: `.env`, `config.yaml`,
-   `models/*.onnx`, `models/*.hef`, `*.sqlite`, `spool/`, `.venv/`,
-   `__pycache__/`, `.coverage`.
+   `bootstrap.yaml`, `models/*.onnx`, `models/*.hef`, `*.sqlite`,
+   `spool/`, `.venv/`, `__pycache__/`, `.coverage` (most already present —
+   verify, don't duplicate; `.env.example` must stay un-ignored).
 4. Commit: `chore: scaffold project tooling and package skeleton`.
 
 ### Task 2: Add core domain types
@@ -655,7 +657,47 @@ Commit: `feat: add doctor diagnostics command`.
   and contains no non-placeholder addresses (regex guard).
 Commit: `feat: add pi and homelab deploy artifacts`.
 
-### Task 19: Add readme, architecture and runbook docs, final hygiene sweep
+### Task 19: Add single-file bootstrap generator
+
+**Files:** create `src/sentinel/bootstrap.py`, `tests/unit/test_bootstrap.py`;
+modify `src/sentinel/cli.py` (add `bootstrap` subcommand), `Makefile`
+(`bootstrap` target).
+
+**Consumes:** config schema + `load_config` (Task 3). **Produces:** the
+clone-and-run onboarding path: one filled file → all runtime files.
+
+- `bootstrap.example.yaml` (repo root, already committed) is the authoring
+  contract — treat it as the format spec; extend only backward-compatibly.
+- `load_bootstrap(path: Path) -> BootstrapConfig` — pydantic model
+  mirroring the example; unknown top-level keys rejected with an error
+  naming the key; extra config sections (e.g. `detection`) accepted as
+  passthrough `dict` fields.
+- `render(cfg: BootstrapConfig) -> RenderedFiles` (frozen dataclass:
+  `config_yaml: str`, `dotenv: str`, `homelab_env: str | None`). Mapping:
+  each printer's `api_key` becomes `${PRUSALINK_<NAME-UPPERCASED>_API_KEY}`
+  in config_yaml with the value in dotenv; `telegram.*` →
+  `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`; `database.url` →
+  `DATABASE_URL`; `archive.root` → `${ARCHIVE_ROOT}` + `ARCHIVE_ROOT`;
+  `homelab.*` → `POSTGRES_PASSWORD`/`BIND_ADDR` in homelab_env;
+  passthrough sections emitted verbatim into config_yaml.
+- CLI `sentinel bootstrap [--file bootstrap.yaml] [--check] [--force]`:
+  writes `config.yaml`, `.env`, `deploy/homelab/.env`; refuses to
+  overwrite existing files without `--force` (lists which ones);
+  `--check` validates and lists what WOULD be written, without writing
+  and without ever printing a secret value.
+- Round-trip is the correctness bar (test it): rendered `config_yaml` +
+  env parsed from `dotenv` must pass Task 3's `load_config` validation.
+
+Tests: golden render from `bootstrap.example.yaml` (round-trips through
+`load_config`; env var names match the mapping above); unknown top-level
+key raises naming it; refuse-overwrite without `--force`; `--check` and
+error output never contain any secret value present in the input file.
+If a real `bootstrap.yaml` exists in the worktree, additionally run
+`sentinel bootstrap --check --file bootstrap.yaml` via subprocess at the
+end and note pass/fail (never its contents) in `progress.txt`.
+Commit: `feat: add single-file bootstrap generator`.
+
+### Task 20: Add readme, architecture and runbook docs, final hygiene sweep
 
 **Files:** modify `README.md` (a seed version already exists — EXTEND it,
 never discard its "How to install" and "Troubleshooting" sections), create
@@ -674,8 +716,9 @@ via the `coverage` target).
 2. `README.md`: extend the seed with what/why (PoC framing + success
    criteria from spec §1), quickstart (dev machine: uv sync → make check
    → make simulate), a complete "Running the service" how-to-run section
-   (replace the seed's *(planned)* marker: every CLI subcommand with real
-   usage and flags, systemd start/stop/logs, where `/status` lives),
+   (replace the seed's *(planned)* markers: every CLI subcommand with real
+   usage and flags — including `sentinel bootstrap` as the recommended
+   first-run step — systemd start/stop/logs, where `/status` lives),
    config/env reference table, generic-Linux note (`onnx` backend, no Pi
    required), honest status section (what detection is proven vs
    best-effort). Keep the existing install + troubleshooting content

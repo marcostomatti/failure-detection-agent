@@ -1,0 +1,56 @@
+# bootstrap.example.yaml — single-point configuration for the whole service.
+#
+# Copy to `bootstrap.yaml` (untracked, stays on your machine) and fill it in
+# as you provision each side service — printers, cameras, Telegram, database,
+# archive share. You can do this incrementally; nothing reads it until you
+# run the generator.
+#
+# When the service is built, `sentinel bootstrap` renders from this file:
+#   config.yaml            — daemon topology + thresholds (secrets as ${ENV} refs)
+#   .env                   — the secret values themselves
+#   deploy/homelab/.env    — credentials for the Postgres docker-compose
+# It never prints secret values and refuses to overwrite without --force.
+#
+# All addresses below are RFC 5737 documentation placeholders — replace them.
+# NEVER commit your filled bootstrap.yaml.
+
+printers:
+  - name: mk4                       # short unique id, used in paths and env var names
+    host: 192.0.2.10                # PrusaLink address (printer menu → Network)
+    api_key: "changeme"             # PrusaLink API key
+    auto_pause: false               # pause the print on high-confidence failure
+    auto_pause_min_confidence: 0.85
+
+cameras:
+  - name: mk4-front                 # short unique id
+    printer: mk4                    # must match a printer name above
+    snapshot_url: http://192.0.2.20/saved-photo   # the camera's last-photo endpoint
+    interval_s: 1.0                 # polling cadence while a job is active
+
+telegram:
+  bot_token: "0000000000:changeme"  # from @BotFather
+  chat_id: "0000000"                # your chat id (getUpdates after messaging the bot)
+
+database:
+  url: postgresql://sentinel:changeme@192.0.2.30:5432/sentinel
+
+archive:
+  root: /mnt/print-archive          # mounted NFS/SMB share on the Pi
+
+inference:
+  backend: hailo                    # hailo | onnx | fake
+  model_path: models/spaghetti.hef  # .hef for hailo, .onnx for onnx
+
+power:
+  idle_shutdown_minutes: null       # int to enable self-shutdown when idle
+
+api:
+  port: 8080
+
+homelab:                            # only used to render deploy/homelab/.env
+  postgres_password: "changeme"     # keep consistent with database.url above
+  bind_addr: 127.0.0.1              # compose port binding; keep LAN-only
+
+# Optional: any other config.yaml section (e.g. `detection:` thresholds,
+# `archive:` sampling extras) may be added here verbatim — the generator
+# passes unknown-but-valid config sections straight through to config.yaml.

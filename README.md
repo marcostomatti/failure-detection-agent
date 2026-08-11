@@ -26,7 +26,15 @@ CPU inference backend — same code, different config.
 ## How to install
 
 The complete operator checklist lives in
-[docs/PREREQUISITES.md](docs/PREREQUISITES.md). The Pi bring-up condensed:
+[docs/PREREQUISITES.md](docs/PREREQUISITES.md).
+
+**Single-file setup:** copy `bootstrap.example.yaml` → `bootstrap.yaml`
+(untracked) and fill it in as you provision — printers, cameras, Telegram,
+database, archive share, all in one place. Then `sentinel bootstrap`
+*(planned)* generates every runtime file (`config.yaml`, `.env`,
+`deploy/homelab/.env`) from it in one step.
+
+The Pi bring-up condensed:
 
 1. Flash **Raspberry Pi OS Trixie 64-bit (Lite)**, boot, SSH in, then
    `sudo apt update && sudo apt full-upgrade`.

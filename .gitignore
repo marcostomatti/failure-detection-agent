@@ -141,3 +141,12 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# Project: local runtime configuration and artifacts (never commit)
+!.env.example
+config.yaml
+bootstrap.yaml
+models/*.hef
+models/*.onnx
+*.sqlite
+spool/

@@ -7,6 +7,15 @@ Legend: **[before-loop]** needed before running the coding loop.
 **[before-hardware]** needed before on-device validation, after the loop has
 produced the code. Order within each group matters only where noted.
 
+> **Single point of configuration:** copy `bootstrap.example.yaml` →
+> `bootstrap.yaml` (untracked) now, and fill it in incrementally as you
+> complete the steps below — printer keys, camera URLs, Telegram token, DB
+> credentials, archive path all live there. The loop never needs these
+> values (it builds and tests against mocks), so nothing here forces a
+> pause: provision whenever convenient, and once the loop delivers the
+> service, `sentinel bootstrap` generates `config.yaml`, `.env`, and
+> `deploy/homelab/.env` from that one file in a single step.
+
 ## A. Development machine (runs the ralph loop)
 
 1. **[before-loop]** Python ≥3.11 and [`uv`](https://docs.astral.sh/uv/)
@@ -43,7 +52,8 @@ produced the code. Order within each group matters only where noted.
 ## C. Printers and cameras
 
 8. **[before-hardware]** Enable PrusaLink on each printer (printer menu →
-   Network → PrusaLink) and collect per printer: LAN address + API key.
+   Network → PrusaLink) and record per printer in `bootstrap.yaml`: LAN
+   address + API key.
    **Validate** from the Pi:
    `curl -H "X-Api-Key: <key>" http://<printer-address>/api/v1/status`
    returns JSON.
@@ -52,7 +62,7 @@ produced the code. Order within each group matters only where noted.
    local web UI and identify the **snapshot URL** (the endpoint serving the
    most recent JPEG — name it exactly as the firmware exposes it; if unsure,
    watch the browser dev-tools network tab while the UI refreshes the
-   preview). Record one URL per camera; these go into `config.yaml`
+   preview). Record one URL per camera in `bootstrap.yaml`
    (`cameras[].snapshot_url`). **Validate:** `curl -o /tmp/f.jpg <url>`
    produces a valid JPEG twice in a row.
 10. **[before-hardware]** Set each camera's capture interval (firmware
@@ -61,8 +71,11 @@ produced the code. Order within each group matters only where noted.
 ## D. Homelab services
 
 11. **[before-hardware]** Start Postgres from `deploy/homelab/docker-compose.yml`
-    on a homelab server (after Task 18 produces it), set credentials via its
-    `.env`, note the DSN for the Pi's `.env` (`DATABASE_URL`).
+    on a homelab server (after Task 18 produces it; `sentinel bootstrap`
+    renders its `.env` from `bootstrap.yaml`'s `homelab:` section). Record
+    the DSN in `bootstrap.yaml` (`database.url`). Provisioning the DB
+    earlier by hand also works — any reachable Postgres 15+ with a
+    database/user for the service is fine.
 12. **[before-hardware]** Export an NFS or SMB share from the file-storage
     box for frame archives; mount it on the Pi via `/etc/fstab` (with
     `nofail` and network-online dependency so boot never hangs on it).
@@ -73,8 +86,8 @@ produced the code. Order within each group matters only where noted.
 
 13. **[before-hardware]** Create a bot with @BotFather → token. Send the bot
     a message, then get your chat id (e.g. from
-    `https://api.telegram.org/bot<TOKEN>/getUpdates`). Both go into the Pi's
-    `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`).
+    `https://api.telegram.org/bot<TOKEN>/getUpdates`). Both go into
+    `bootstrap.yaml` (`telegram.bot_token`, `telegram.chat_id`).
 
 ## F. Model artifacts
 
@@ -90,9 +103,11 @@ produced the code. Order within each group matters only where noted.
 
 ## G. Service install on the Pi
 
-16. **[before-hardware]** Copy `config.example.yaml` → `config.yaml` and
-    `.env.example` → `.env` on the Pi; fill printers, cameras, tokens, DSN,
-    archive root. These files are untracked — never commit them.
+16. **[before-hardware]** Copy your filled `bootstrap.yaml` to the Pi and
+    run `sentinel bootstrap` — it generates `config.yaml`, `.env`, and
+    `deploy/homelab/.env` in one step (`--check` first to preview).
+    Alternatively, copy the `*.example` files and fill them by hand. All
+    of these are untracked — never commit them.
 17. **[before-hardware]** Run `deploy/pi/install.sh` (installs the systemd
     unit and the single-command sudoers entry for the shutdown stub).
 18. **[before-hardware]** Run `sentinel migrate` once against the homelab DB,
