@@ -112,7 +112,7 @@ produced the code. Order within each group matters only where noted.
     unit and the single-command sudoers entry for the shutdown stub).
 18. **[before-hardware]** Run `sentinel migrate` once against the homelab DB,
     then `sentinel doctor` and fix anything it flags (it checks: Hailo
-    device, each camera, each PrusaLink credential, DB, share writability,
+    device, each camera, each printer connection, DB, share writability,
     Telegram dry-run). Then `sudo systemctl enable --now sentinel`.
 
 ## H. Optional external power watcher (out of repo scope)

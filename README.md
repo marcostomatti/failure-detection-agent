@@ -15,7 +15,9 @@ Full design: [docs/specs/2026-08-10-print-failure-detection-design.md](docs/spec
 ## Hardware
 
 - Raspberry Pi 5 (8 GB) + AI Kit (M.2 HAT+ with Hailo-8L, 13 TOPS)
-- Prusa printers with PrusaLink enabled (LAN API)
+- Prusa printers with PrusaLink enabled (LAN API). Printer communication
+  sits behind a per-printer `protocol` setting — Klipper/Moonraker ships
+  as a stub interface, other firmwares are pluggable the same way.
 - ESP32-CAM modules running
   [Prusa-Firmware-ESP32-Cam](https://github.com/prusa3d/Prusa-Firmware-ESP32-Cam)
 - A Docker-capable box for Postgres + a NFS/SMB share for frame archives
@@ -73,7 +75,7 @@ Delivered by the implementation plan; the CLI surface is:
 - `sentinel run --config config.yaml` — foreground daemon (systemd unit in
   `deploy/pi/` for production).
 - `sentinel doctor` — validates the whole environment: Hailo device,
-  cameras, PrusaLink credentials, DB, share, Telegram.
+  cameras, printer connections, DB, share, Telegram.
 - `sentinel migrate` — applies database migrations.
 - `sentinel simulate` — replays a failing-print sequence through the real
   pipeline with no hardware; the regression gate.

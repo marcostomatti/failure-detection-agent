@@ -44,7 +44,7 @@ pytest-asyncio + testcontainers, ruff, mypy (strict on `src/`).
 - [ ] Task 1: Scaffold project tooling and package skeleton
 - [ ] Task 2: Add core domain types
 - [ ] Task 3: Add config loading with env interpolation and redaction
-- [ ] Task 4: Add PrusaLink client and job watcher
+- [ ] Task 4: Add printer protocol clients and job watcher
 - [ ] Task 5: Add camera snapshot source with health tracking
 - [ ] Task 6: Add inference engine interface with onnx and fake backends
 - [ ] Task 7: Add stall and early-layer heuristics
@@ -134,8 +134,11 @@ implementation, `make check`, commit
 - Pydantic models mirroring spec §6 exactly: `AppConfig` with `printers:
   list[PrinterConfig]`, `cameras: list[CameraConfig]`, `inference:
   InferenceConfig`, `detection: DetectionConfig`, `archive: ArchiveConfig`,
-  `power: PowerConfig`, `api: ApiConfig`. Secret-bearing fields
-  (`PrinterConfig.prusalink.api_key`) typed `pydantic.SecretStr`.
+  `power: PowerConfig`, `api: ApiConfig`. `PrinterConfig`: `name`,
+  `protocol: Literal["prusalink", "klipper"] = "prusalink"`, `host`,
+  `api_key: SecretStr | None` (validated required when
+  `protocol == "prusalink"`), `on_detection`. Secret-bearing fields typed
+  `pydantic.SecretStr`.
 - `load_config(path: Path, env: Mapping[str, str]) -> AppConfig` — reads
   YAML, interpolates `${VAR}` from `env` anywhere in string values via
   regex `\$\{([A-Z0-9_]+)\}`, raises `ConfigError` naming the variable and
@@ -149,30 +152,45 @@ var raises with variable name in message; unknown printer reference raises;
 `redact()` output contains `"***"` and never any stub secret value;
 defaults applied (`detection.consecutive_frames == 3`,
 `detection.cooldown_minutes == 15`, `archive.sample_interval_s == 30`,
-`power.idle_shutdown_minutes is None`). `config.example.yaml` mirrors spec
-§6 sketch with 192.0.2.x hosts; `.env.example` documents every variable
-with a comment line each: `PRUSALINK_<NAME>_API_KEY`, `TELEGRAM_BOT_TOKEN`,
-`TELEGRAM_CHAT_ID`, `DATABASE_URL`, `ARCHIVE_ROOT`.
+`power.idle_shutdown_minutes is None`, `printer.protocol == "prusalink"`);
+prusalink printer without api_key raises. `config.example.yaml` mirrors
+spec §6 sketch with 192.0.2.x hosts; `.env.example` documents every
+variable with a comment line each: `PRINTER_<NAME>_API_KEY`,
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DATABASE_URL`, `ARCHIVE_ROOT`.
 Commit: `feat: add config loading with env interpolation and redaction`.
 
-### Task 4: Add PrusaLink client and job watcher
+### Task 4: Add printer protocol clients and job watcher
 
-**Files:** create `src/sentinel/jobs/prusalink.py`,
-`src/sentinel/jobs/watcher.py`, `tests/unit/test_prusalink.py`,
+**Files:** create `src/sentinel/printers/base.py`,
+`src/sentinel/printers/prusalink.py`, `src/sentinel/printers/klipper.py`,
+`src/sentinel/jobs/watcher.py`, `tests/unit/test_printer_clients.py`,
 `tests/unit/test_job_watcher.py`, `tests/fixtures/prusalink/*.json`
 (status/job payload samples for: idle, printing, paused, finished).
 
 **Consumes:** `JobInfo/JobState/JobEvent/JobEventKind` (Task 2), printer
 config (Task 3). **Produces:**
+- `PrinterClient(Protocol)` in `printers/base.py` — the ONLY surface the
+  rest of the service may touch for printer communication: `async def
+  get_status(self) -> JobInfo`, `async def pause_job(self, job_id: str) ->
+  None`, `protocol: str` property. Plus `PrinterError(Exception)` and
+  `ProtocolNotSupported(PrinterError)`.
+- `create_printer_client(cfg: PrinterConfig, http: httpx.AsyncClient) ->
+  PrinterClient` factory in `printers/base.py`, dispatching on
+  `cfg.protocol` — the single place new firmwares get registered.
 - `PrusaLinkClient(base_url: str, api_key: str, http: httpx.AsyncClient)`
-  with `async get_status() -> JobInfo`, `async pause_job(job_id: str) ->
-  None`, both raising `PrusaLinkError` on non-2xx/network errors. Sends
-  `X-Api-Key` header. Maps PrusaLink `printer.state` strings
+  in `printers/prusalink.py` — raises `PrinterError` on non-2xx/network
+  errors. Sends `X-Api-Key` header. Maps PrusaLink `printer.state` strings
   (`PRINTING→PRINTING`, `PAUSED→PAUSED`, `FINISHED→FINISHED`,
   `STOPPED→CANCELED`, anything else→`IDLE`; missing/err→`UNKNOWN`).
   Verify pause verb/path against the bundled PrusaLink OpenAPI docs online
   during implementation and pin it in a comment with the doc URL.
-- `JobWatcher(clients: dict[str, PrusaLinkClient], on_event:
+- `KlipperClient(base_url: str, http: httpx.AsyncClient)` in
+  `printers/klipper.py` — STUB: constructible, `protocol == "klipper"`,
+  both methods raise `ProtocolNotSupported("klipper support is a stub")`;
+  docstring sketches the Moonraker endpoints
+  (`/printer/objects/query`, `/printer/print/pause`) a future
+  implementation uses. Do not implement further.
+- `JobWatcher(clients: dict[str, PrinterClient], on_event:
   Callable[[JobEvent], Awaitable[None]], idle_interval_s: float = 10,
   active_interval_s: float = 5, grace_s: float = 120)` with `start()` /
   `async stop()`. Emits `STARTED` on IDLE→PRINTING, `PROGRESS` on progress
@@ -180,11 +198,14 @@ config (Task 3). **Produces:**
   `UNREACHABLE` after `grace_s` of consecutive failures during an active
   job (not instantly), `RECOVERED` on next success.
 
-Tests: client against `httpx.MockTransport` fixtures (state mapping table
-test, auth header, error raise); watcher with a scripted fake client and an
-injected `sleep` capturing emitted event sequences for: normal lifecycle,
-mid-job unreachable→grace→UNREACHABLE→RECOVERED, cancel. No real sleeping in
-tests. Commit: `feat: add PrusaLink client and job watcher`.
+Tests: PrusaLink client against `httpx.MockTransport` fixtures (state
+mapping table test, auth header, error raise); factory dispatch
+(`prusalink`→PrusaLinkClient, `klipper`→KlipperClient, unknown value →
+`ProtocolNotSupported`); Klipper stub methods raise; watcher with a
+scripted fake client and an injected `sleep` capturing emitted event
+sequences for: normal lifecycle, mid-job
+unreachable→grace→UNREACHABLE→RECOVERED, cancel. No real sleeping in
+tests. Commit: `feat: add printer protocol clients and job watcher`.
 
 ### Task 5: Add camera snapshot source with health tracking
 
@@ -332,7 +353,7 @@ Commit: `feat: add per-printer detection pipeline state machine`.
 `src/sentinel/notify/telegram.py`, `src/sentinel/notify/autopause.py`,
 `tests/unit/test_telegram.py`, `tests/unit/test_autopause.py`.
 
-**Consumes:** `FailureEvent` (Task 2), `PrusaLinkClient.pause_job` (Task 4),
+**Consumes:** `FailureEvent` (Task 2), `PrinterClient.pause_job` (Task 4),
 printer config (Task 3). **Produces:**
 - `Notifier(Protocol)`: `async def notify_failure(self, event: FailureEvent,
   image_jpeg: bytes) -> None`, `async def notify_text(self, text: str,
@@ -344,12 +365,13 @@ printer config (Task 3). **Produces:**
   network/5xx/429 honoring `retry_after`; raises `NotifyError` only after
   retries exhausted (caller logs, event already persisted). Token never
   appears in logs or exception messages (assert in test).
-- `AutoPauser(clients: dict[str, PrusaLinkClient], cfg_by_printer:
+- `AutoPauser(clients: dict[str, PrinterClient], cfg_by_printer:
   dict[str, OnDetectionConfig], notifier: Notifier)` —
   `async def maybe_pause(self, event: FailureEvent) -> None`: when the
   printer's `auto_pause` is true, kind is not `ADHESION_SUSPECT`, and
   `event.confidence >= auto_pause_min_confidence`, calls `pause_job` and
-  sends a follow-up `notify_text` reporting pause success or failure.
+  sends a follow-up `notify_text` reporting pause success or failure
+  (`ProtocolNotSupported` reported as failure, never raised upward).
 
 Tests: MockTransport asserting URL/token placement, multipart photo field,
 caption content; 429-with-retry_after then success; retries exhausted →
@@ -505,7 +527,8 @@ create `tests/integration/test_daemon_lifecycle.py`.
 
 **Consumes:** every prior task. **Produces:**
 - `wiring.build(cfg: AppConfig, *, overrides: Overrides | None) -> Daemon`
-  — pure construction: engines, per-printer pipelines, watcher, cameras,
+  — pure construction: printer clients (via `create_printer_client`),
+  engines, per-printer pipelines, watcher, cameras,
   notifier, archiver (wrapped in `SpoolingStorage`), repository (wrapped
   in `SpooledEventRepository`), stats, API app. `Overrides` (frozen
   dataclass, all optional) lets tests/simulator inject fake engine,
@@ -622,7 +645,9 @@ modify `src/sentinel/cli.py` (add `doctor --config PATH`).
   list[CheckResult]` where `CheckResult(name: str, ok: bool, detail: str)`
   and `Probes` (frozen dataclass of injectable async callables with real
   defaults): hailo device present (via lazy hailort, "skipped" detail when
-  backend≠hailo), each camera snapshot fetch, each PrusaLink status call,
+  backend≠hailo), each camera snapshot fetch, each printer status probe
+  via its `PrinterClient` (stub protocols like klipper report "skipped"
+  with the not-implemented detail, not failed),
   DB connect+select 1, archive root writable (temp file), Telegram
   `getMe` dry-run. CLI prints a ✓/✗ table, exit 1 if any failed (skipped
   ≠ failed).
@@ -674,8 +699,9 @@ clone-and-run onboarding path: one filled file → all runtime files.
   passthrough `dict` fields.
 - `render(cfg: BootstrapConfig) -> RenderedFiles` (frozen dataclass:
   `config_yaml: str`, `dotenv: str`, `homelab_env: str | None`). Mapping:
-  each printer's `api_key` becomes `${PRUSALINK_<NAME-UPPERCASED>_API_KEY}`
-  in config_yaml with the value in dotenv; `telegram.*` →
+  each printer's `api_key` becomes `${PRINTER_<NAME-UPPERCASED>_API_KEY}`
+  in config_yaml with the value in dotenv (printers without an api_key,
+  e.g. klipper, emit no env ref); each printer's `protocol` passes through; `telegram.*` →
   `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`; `database.url` →
   `DATABASE_URL`; `archive.root` → `${ARCHIVE_ROOT}` + `ARCHIVE_ROOT`;
   `homelab.*` → `POSTGRES_PASSWORD`/`BIND_ADDR` in homelab_env;
@@ -710,7 +736,7 @@ via the `coverage` target).
 1. `scripts/check_no_secrets.py` (+ unit test): scans tracked files for
    real-looking secrets: telegram token shape (`\d{8,10}:[A-Za-z0-9_-]{30,}`),
    `postgres://` URLs with non-placeholder passwords, RFC-1918 addresses
-   outside `docs/PREREQUISITES.md`, `PRUSALINK_.*=[^\s]` with non-empty
+   outside `docs/PREREQUISITES.md`, `PRINTER_.*=[^\s]` with non-empty
    value in tracked env files. Exit 1 with file:line on hit. Wire into
    `make check`.
 2. `README.md`: extend the seed with what/why (PoC framing + success

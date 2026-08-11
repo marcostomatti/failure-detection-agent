@@ -111,15 +111,31 @@ cooldown → job ends → disarm, cameras idle, daemon quiescent.
 Each component sits behind a small interface, is independently unit-testable,
 and hides its internals from consumers.
 
-### 5.1 JobWatcher
+### 5.1 PrinterClient (interface) and JobWatcher
 
-- Polls each configured printer's PrusaLink `GET /api/v1/status` and
-  `GET /api/v1/job` (default cadence: 10 s when idle, 5 s when printing).
-- Emits typed lifecycle events: `job_started`, `job_progress`, `job_finished`,
-  `job_canceled`, `printer_unreachable`, `printer_recovered`.
-- Drives arming/disarming of the printer's `DetectionPipeline`.
-- Exposes `pause_job(printer)` used by auto-pause (exact endpoint verified
-  against the PrusaLink OpenAPI spec during implementation).
+Printer-firmware communication sits behind a `PrinterClient` interface —
+the actions the service needs, nothing else: `get_status() -> JobInfo` and
+`pause_job(job_id)`. Everything protocol-specific (endpoints, auth, state
+mapping) lives inside the implementation module. Selected per printer via
+`printers[].protocol`:
+
+- **PrusaLinkClient** (`protocol: prusalink`, the PoC implementation) —
+  PrusaLink `GET /api/v1/status` + `GET /api/v1/job`, per-printer API key;
+  pause endpoint verified against the PrusaLink OpenAPI spec during
+  implementation.
+- **KlipperClient** (`protocol: klipper`, stub) — Moonraker-API shaped;
+  constructible and config-valid, but its methods raise a clear
+  "protocol not implemented" error. Exists so config, wiring, and docs are
+  already protocol-plural; filling it in later touches only its module.
+- Other firmwares (OctoPrint, Marlin serial, …) are future implementations
+  of the same interface.
+
+`JobWatcher` consumes `PrinterClient`s (never a concrete type): polls each
+printer (default cadence: 10 s idle, 5 s printing), emits typed lifecycle
+events (`job_started`, `job_progress`, `job_finished`, `job_canceled`,
+`printer_unreachable`, `printer_recovered`), and drives arming/disarming of
+the printer's `DetectionPipeline`. Auto-pause calls `pause_job` through the
+same interface.
 
 ### 5.2 CameraSource
 
@@ -272,9 +288,9 @@ sketch, refined during implementation:
 ```yaml
 printers:
   - name: mk4
-    prusalink:
-      host: 192.0.2.10           # RFC 5737 placeholder in the example file
-      api_key: ${PRUSALINK_MK4_API_KEY}
+    protocol: prusalink          # prusalink | klipper (stub)
+    host: 192.0.2.10             # RFC 5737 placeholder in the example file
+    api_key: ${PRINTER_MK4_API_KEY}   # required for prusalink
     on_detection:
       auto_pause: false
       auto_pause_min_confidence: 0.85
@@ -308,8 +324,8 @@ fails fast with a clear message when a referenced variable is missing.
 Schema-validated (pydantic) with actionable errors.
 
 **`.env`** (untracked; `.env.example` tracked with per-variable guidance):
-PrusaLink API keys, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DATABASE_URL`,
-`ARCHIVE_ROOT`.
+per-printer API keys (`PRINTER_<NAME>_API_KEY`), `TELEGRAM_BOT_TOKEN`,
+`TELEGRAM_CHAT_ID`, `DATABASE_URL`, `ARCHIVE_ROOT`.
 
 **Write-only secret semantics:** secrets are read into the process at startup
 and used outbound only. They are actively excluded from `/status`, logs,
@@ -379,7 +395,8 @@ full suite.
   notification fires and an archive is produced. Primary no-hardware
   regression gate.
 - **On-hardware:** `sentinel doctor` — checks Hailo device, each camera, each
-  PrusaLink credential, DB, share writability, Telegram (dry-run message).
+  printer connection (via its `PrinterClient`), DB, share writability,
+  Telegram (dry-run message).
   Used during manual bring-up; not part of CI.
 
 ## 11. Repository layout and tooling
@@ -409,6 +426,9 @@ failure-detection-agent/
 
 ## 12. Evolution seams (designed, not built)
 
+- **Printer protocols:** `PrinterClient` is the seam; the Klipper stub
+  ships as a compilable placeholder, and OctoPrint/Marlin land as new
+  implementations plus one `protocol` enum value — no daemon changes.
 - **MQTT event bus:** `Notifier` + `EventRepository` are the seams; a future
   `MqttPublisher` moves persistence/notification to homelab workers.
 - **RemoteInference:** a fourth `InferenceEngine` posting frames to any HTTP

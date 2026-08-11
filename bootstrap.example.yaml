@@ -16,8 +16,9 @@
 
 printers:
   - name: mk4                       # short unique id, used in paths and env var names
-    host: 192.0.2.10                # PrusaLink address (printer menu → Network)
-    api_key: "changeme"             # PrusaLink API key
+    protocol: prusalink             # prusalink | klipper (klipper is a stub for now)
+    host: 192.0.2.10                # printer address (PrusaLink: menu → Network)
+    api_key: "changeme"             # API key (required for prusalink; omit for klipper)
     auto_pause: false               # pause the print on high-confidence failure
     auto_pause_min_confidence: 0.85
 
