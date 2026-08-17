@@ -41,7 +41,7 @@ while true; do
   echo "Executing task: $TASK"
   
   # Injecting the dynamic $PLAN_FILE into the context block
-  cat <<EOF | claude -p --dangerously-skip-permissions
+  cat <<EOF | claude -p --model opus --dangerously-skip-permissions
 Your current scoped task is: $TASK
 Consider previous tasks listed above this one in the checklist as completed. Do not re-evaluate or re-do them. Focus only on the current scoped task.
 
